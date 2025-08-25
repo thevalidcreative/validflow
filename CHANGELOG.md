@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.5.5](https://github.com/thevalidcode/validflow/compare/v1.5.4...v1.5.5) (2025-08-25)
+
+
+### Bug Fixes
+
+* integrate tauri-plugin-dialog for enhanced file dialog capabilities ([c3ec304](https://github.com/thevalidcode/validflow/commit/c3ec304d1221c8a157bddfd7e40ed91064e90716))
+* update error category type to use ErrorCategory enum in error_logs and rules ([4e5c6f0](https://github.com/thevalidcode/validflow/commit/4e5c6f08f99245fa1993ed92310cad89d9a30196))
+
 ### [1.5.4](https://github.com/thevalidcode/validflow/compare/v1.5.3...v1.5.4) (2025-08-24)
 
 

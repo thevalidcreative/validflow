@@ -6,7 +6,7 @@
     "frontendDist": "../dist"
   },
   "productName": "ValidFlow",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "app": {
     "windows": [
       {
@@ -29,7 +29,9 @@
       "icons/validflow.png"
     ],
     "resources": [],
-    "externalBin": ["bin/start"],
+    "externalBin": [
+      "bin/start"
+    ],
     "macOS": {
       "entitlements": null,
       "exceptionDomain": "",
