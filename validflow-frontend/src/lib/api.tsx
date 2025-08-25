@@ -42,8 +42,7 @@ export type RuleCreate = Omit<Rule, "id">;
 
 export type Operation = {
   src: string;
-  dest?: string | null;
-  rule_id?: number | null;
+  dest: string | null;
   action: "move" | "delete" | "none";
 };
 
@@ -75,13 +74,13 @@ export const api = {
   async preview(
     folder: string,
     limit_files = 1000,
-    destination: string,
+    dest: string,
     action: "move" | "delete"
   ): Promise<Operation[]> {
     const { data } = await apiClient.post<Operation[]>("/rules/preview", {
       folder,
       limit_files,
-      destination,
+      dest,
       action,
     });
     return data;
