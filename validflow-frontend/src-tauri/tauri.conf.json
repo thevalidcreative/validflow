@@ -29,9 +29,7 @@
       "icons/validflow.png"
     ],
     "resources": [],
-    "externalBin": [
-      "bin/start"
-    ],
+    "externalBin": ["bin/start"],
     "macOS": {
       "entitlements": null,
       "exceptionDomain": "",

@@ -22,6 +22,8 @@
       "allow": ["$APPDATA/**", "$HOME/**"]
     },
     "shell:allow-open",
-    "fs:default"
+    "shell:allow-kill",
+    "fs:default",
+    "dialog:default"
   ]
 }

@@ -59,3 +59,9 @@ def move_file(src: str, dest: str):
             counter += 1
     shutil.move(src, destination_path)
     return destination_path
+
+def delete_file(src: str) -> bool:
+    if os.path.exists(src):
+        os.remove(src)
+        return True
+    return False

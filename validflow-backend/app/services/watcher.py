@@ -4,6 +4,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Dict, Optional, List
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler, FileSystemEvent
 
@@ -11,17 +12,45 @@ from app.core.db import SessionLocal
 from app.models.rule import Rule
 from app.core.config import settings
 from app.crud.error_log import create_log
+from app.models.error_log import ErrorCategory
+
+
+STABILIZE_ATTEMPTS = 8          # total ~4s with 0.5s sleep
+STABILIZE_SLEEP_S = 0.5
+READ_TEXT_MAX_BYTES = 1_000_000  # 1 MB cap when scanning for contains_text
+DELETE_RETRY = 5
+DELETE_RETRY_SLEEP_S = 0.4
 
 
 class FileHandler(FileSystemEventHandler):
     def __init__(self, watch_dir: str):
         self.watch_dir = watch_dir
 
+    # Wait until file size stops changing; returns False if it disappears
+    def _wait_for_stable(self, path: str) -> bool:
+        last_size = -1
+        for _ in range(STABILIZE_ATTEMPTS):
+            if not os.path.exists(path):
+                return False
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                time.sleep(STABILIZE_SLEEP_S)
+                continue
+            if size == last_size and size > 0:
+                return True
+            last_size = size
+            time.sleep(STABILIZE_SLEEP_S)
+        return os.path.exists(path)
+
     def on_created(self, event: FileSystemEvent):
         if event.is_directory:
             return
         file_path = str(event.src_path)
         try:
+            # Stabilize the file before touching it
+            if not self._wait_for_stable(file_path):
+                return
             self.apply_rules(file_path)
         except Exception as e:
             self.log_error(
@@ -33,77 +62,138 @@ class FileHandler(FileSystemEventHandler):
 
     def apply_rules(self, file_path: str):
         file_name = os.path.basename(file_path)
-        file_size_kb = os.path.getsize(file_path) / 1024
+
+        try:
+            file_size_kb = os.path.getsize(file_path) / 1024
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            self.log_error(
+                error_name="StatError",
+                message=str(e),
+                file_path=file_path,
+                stack_trace="",
+            )
+            return
 
         with SessionLocal() as db:
-            rules: list[Rule] = db.query(Rule).filter(
-                Rule.enabled == True).order_by(Rule.priority).all()
+            rules: list[Rule] = (
+                db.query(Rule)
+                .filter(Rule.enabled.is_(True))
+                .order_by(Rule.priority)
+                .all()
+            )
 
             for rule in rules:
-                conditions = rule.conditions
-                actions = rule.actions
+                # Defensive defaults and type checks
+                conditions: Dict[str, Any] = rule.conditions or {}
+                actions: Dict[str, Any] = rule.actions or {}
 
                 try:
-                    # Check extensions
-                    ext = Path(file_name).suffix.lower().replace(".", "")
-                    if conditions.get("extensions") and ext not in [e.lower() for e in conditions["extensions"]]:
+                    # Extensions (case-insensitive, no dot)
+                    ext = Path(file_name).suffix.lower().lstrip(".")
+                    exts: List[str] = conditions.get("extensions", [])
+                    if not self.check_extension(ext, exts):
                         continue
 
-                    # Name regex
+                    # Name regex (compile safely)
                     name_regex = conditions.get("name_regex")
-                    if name_regex and not re.match(name_regex, file_name):
-                        continue
+                    if name_regex:
+                        try:
+                            pattern = re.compile(str(name_regex))
+                        except re.error as rex:
+                            # Invalid pattern; log and skip this rule
+                            self.log_error(
+                                error_name="InvalidRegex",
+                                message=f"{rex} for pattern {name_regex}",
+                                file_path=file_path,
+                                stack_trace="",
+                            )
+                            continue
+                        if not pattern.search(file_name):
+                            continue
 
-                    # Contains text
-                    contains_text = conditions.get("contains_text")
+                    # Contains text (read capped amount, tolerant to binary)
+                    contains_text: Optional[str] = conditions.get(
+                        "contains_text")
                     if contains_text:
                         try:
-                            with open(file_path, "r", errors="ignore") as f:
-                                content = f.read()
-                            if contains_text not in content:
+                            with open(file_path, "rb") as f:
+                                chunk = f.read(READ_TEXT_MAX_BYTES)
+                            try:
+                                text = chunk.decode("utf-8", errors="ignore")
+                            except Exception:
+                                text = ""
+                            if contains_text not in text:
                                 continue
                         except Exception:
+                            # If unreadable, skip rule rather than crash
                             continue
 
                     # Source path contains
                     source_contains = conditions.get("source_contains")
-                    if source_contains and source_contains not in file_path:
+                    if source_contains and str(source_contains) not in file_path:
                         continue
 
-                    # Size constraints
+                    # Size constraints (None-aware)
                     min_size = conditions.get("size_min_kb")
                     max_size = conditions.get("size_max_kb")
-                    if (min_size and file_size_kb < min_size) or (max_size and file_size_kb > max_size):
+                    if min_size is not None and file_size_kb < float(min_size):
+                        continue
+                    if max_size is not None and file_size_kb > float(max_size):
                         continue
 
                     # Perform actions
                     if actions.get("delete"):
-                        os.remove(file_path)
+                        self._safe_delete(file_path)
                         print(f"🗑 Deleted {file_path}")
                     else:
-                        dest = actions.get("move_to") or self.watch_dir
-                        rename_template = actions.get(
-                            "rename_template") or "{name}{ext}"
-                        new_name = rename_template.replace(
-                            "{name}", Path(file_name).stem
-                        ).replace(
-                            "{ext}", Path(file_name).suffix
-                        ).replace(
-                            "{date}", datetime.now().strftime("%Y%m%d")
+                        dest_dir = str(actions.get("move_to")
+                                       or self.watch_dir)
+                        rename_template = str(actions.get(
+                            "rename_template") or "{name}{ext}")
+                        new_name = (
+                            rename_template
+                            .replace("{name}", Path(file_name).stem)
+                            .replace("{ext}", Path(file_name).suffix)
+                            .replace("{date}", datetime.now().strftime("%Y%m%d"))
                         )
-                        self.move_file(file_path, os.path.join(dest, new_name))
+                        dest_path = os.path.join(dest_dir, new_name)
+                        self.move_file(file_path, dest_path)
 
-                    if rule.stop_on_match:
+                    if getattr(rule, "stop_on_match", False):
                         break
 
                 except Exception as e:
-                    # Log the error for this file/rule
                     self.log_error(
                         error_name="RuleProcessingError",
                         message=str(e),
                         file_path=file_path,
                         stack_trace="",
                     )
+
+    def _safe_delete(self, path: str) -> None:
+        for attempt in range(DELETE_RETRY):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                return
+            except (PermissionError, OSError) as e:
+                if attempt == DELETE_RETRY - 1:
+                    self.log_error(
+                        error_name="DeleteFailed",
+                        message=str(e),
+                        file_path=path,
+                        stack_trace="",
+                    )
+                    return
+                time.sleep(DELETE_RETRY_SLEEP_S)
+
+    def check_extension(self, ext: str, exts: List[str]) -> bool:
+        if exts:
+            norm_exts = [e.lower().lstrip(".") for e in exts]
+            return ext.lower().lstrip(".") in norm_exts
+        return True
 
     def move_file(self, src: str, dest: str):
         dest_path = Path(dest)
@@ -117,24 +207,21 @@ class FileHandler(FileSystemEventHandler):
                     f"{dest_path.stem}({counter}){dest_path.suffix}"
                 counter += 1
 
-            # Retry for temporary file locks or permission issues
             for attempt in range(5):
                 try:
                     shutil.move(src, final_dest)
                     print(f"✅ Moved {src} → {final_dest}")
                     break
                 except (PermissionError, OSError) as e:
-                    print(
-                        f"⚠️ Move attempt {attempt+1} failed: {e}, retrying..."
-                    )
+                    if attempt == 4:
+                        self.log_error(
+                            error_name="MoveFailed",
+                            message=f"{e}",
+                            file_path=src,
+                            stack_trace="",
+                        )
+                        return
                     time.sleep(0.5)
-            else:
-                self.log_error(
-                    error_name="MoveFailed",
-                    message=f"Failed to move file after retries",
-                    file_path=src,
-                    stack_trace="",
-                )
         except Exception as e:
             self.log_error(
                 error_name="MoveError",
@@ -146,11 +233,11 @@ class FileHandler(FileSystemEventHandler):
     def log_error(
         self,
         error_name: str,
-        category: str = "file_watcher",
-        message: str | None = None,
-        file_path: str | None = None,
-        line_number: int | None = None,
-        stack_trace: str | None = None,
+        category: ErrorCategory = ErrorCategory.SYSTEM,
+        message: Optional[str] = None,
+        file_path: Optional[str] = None,
+        line_number: Optional[int] = None,
+        stack_trace: Optional[str] = None,
     ):
         try:
             with SessionLocal() as db:
@@ -169,6 +256,8 @@ class FileHandler(FileSystemEventHandler):
 
 def start_watcher():
     watch_dir = str(settings.watch_dir)
+    os.makedirs(watch_dir, exist_ok=True)
+
     event_handler = FileHandler(watch_dir)
     observer = Observer()
     observer.schedule(event_handler, watch_dir, recursive=True)
@@ -179,5 +268,14 @@ def start_watcher():
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
+        observer.stop()
+    except Exception as e:
+        # Catch-all to avoid silent crash of the main loop
+        event_handler.log_error(
+            error_name="WatcherLoopError",
+            message=str(e),
+            file_path=None,
+            stack_trace="",
+        )
         observer.stop()
     observer.join()

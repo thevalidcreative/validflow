@@ -5,7 +5,7 @@ from typing import Optional, Literal
 class Operation(BaseModel):
     src: str
     dest: str
-    action: Literal["move", "rename"]
+    action: Literal["move", "delete"]
 
 
 class RuleCondition(BaseModel):

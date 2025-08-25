@@ -45,7 +45,6 @@ export type Operation = {
   dest?: string | null;
   rule_id?: number | null;
   action: "move" | "delete" | "none";
-  reason?: string | null;
 };
 
 // Create axios instance for common config
@@ -73,10 +72,17 @@ export const api = {
     const { data } = await apiClient.delete(`/rules/${id}`);
     return data;
   },
-  async preview(folder: string, limit_files = 1000): Promise<Operation[]> {
-    const { data } = await apiClient.post<Operation[]>("/preview", {
+  async preview(
+    folder: string,
+    limit_files = 1000,
+    destination: string,
+    action: "move" | "delete"
+  ): Promise<Operation[]> {
+    const { data } = await apiClient.post<Operation[]>("/rules/preview", {
       folder,
       limit_files,
+      destination,
+      action,
     });
     return data;
   },

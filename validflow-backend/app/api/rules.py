@@ -1,6 +1,6 @@
 
 from pydantic import BaseModel
-from typing import List, Dict
+from typing import List, Dict, Literal
 import os
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,13 +10,14 @@ from app.schemas.rule import Operation
 from app.schemas.rule import RuleCreate, RuleUpdate, RuleOut
 from app.crud import rule as crud_rule
 from app.crud.error_log import create_log
-from app.core.config import settings
 
 router = APIRouter(prefix="/rules", tags=["rules"])
 
 
 class PreviewRequest(BaseModel):
     folder: str
+    dest: str
+    action: Literal["move", "delete"]
     limit_files: int = 1000
 
 
@@ -62,19 +63,20 @@ async def preview(req: PreviewRequest):
     operations: List[Operation] = []
     for f in files:
         operations.append(Operation(
-            src=os.path.join(folder, f), dest="", action="move"))
+            src=os.path.join(folder, f), dest=req.dest, action=req.action))
     return operations
 
 
-@router.post("/apply", response_model=List[Dict[str, str]])
-async def apply(req: ApplyRequest, db: Session = Depends(get_db)) -> List[Dict[str, str]]:
-    applied: List[Dict[str, str]] = []
+@router.post("/apply")
+async def apply(req: ApplyRequest, db: Session = Depends(get_db)) -> Dict[str, str]:
 
     for op in req.operations:
         try:
-            dest: str = op.dest if op.dest else str(settings.watch_dir)
-            result_path: str = crud_rule.move_file(op.src, dest)
-            applied.append({"src": op.src, "dest": result_path})
+            dest: str = op.dest
+            if op.action == "move":
+                crud_rule.move_file(op.src, dest)
+            else:
+                crud_rule.delete_file(op.src)
         except Exception as e:
             # Log the error
             create_log(
@@ -85,10 +87,8 @@ async def apply(req: ApplyRequest, db: Session = Depends(get_db)) -> List[Dict[s
                 file_path=op.src,
                 stack_trace=None
             )
-            # make sure value is str for the response
-            applied.append({"src": op.src, "dest": str(e)})
 
-    return applied
+    return {"success": "Apply Operation Was Successful"}
 
 
 @router.post("/undo")

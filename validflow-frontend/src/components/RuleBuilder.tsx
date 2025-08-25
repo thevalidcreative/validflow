@@ -8,10 +8,10 @@ import {
   PlayCircle,
   Undo2,
   FolderSearch,
+  Folder,
   Loader2,
 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { readDir } from "@tauri-apps/plugin-fs";
 
 type Props = { onClose: () => void };
 
@@ -39,6 +39,8 @@ export default function RuleBuilder({ onClose }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [folder, setFolder] = useState<string>("");
   const [preview, setPreview] = useState<Operation[]>([]);
+  const [destination, setDestination] = useState<string>("");
+  const [action, setAction] = useState<"move" | "delete">("move");
   const [lastJobId, setLastJobId] = useState<string | null>(null);
   const [loading, setLoading] = useState<
     "rules" | "preview" | "apply" | "idle"
@@ -58,21 +60,44 @@ export default function RuleBuilder({ onClose }: Props) {
 
   async function pickFolder() {
     const result = await open({
-      directory: true, // enable folder selection
-      multiple: false, // single folder
+      directory: true,
+      multiple: false,
     });
 
     if (typeof result === "string") {
-      // You can now read its contents with fs plugin if needed
-      const files = await readDir(result);
       setFolder(result);
+    }
+  }
+
+  async function pickDryRunDestination() {
+    const result = await open({
+      directory: true,
+      multiple: false,
+    });
+
+    if (typeof result === "string") {
+      setDestination(result);
+    }
+  }
+
+  async function pickDestination() {
+    const result = await open({
+      directory: true,
+      multiple: false,
+    });
+
+    if (typeof result === "string") {
+      setForm({
+        ...form,
+        actions: { ...form.actions, move_to: result },
+      });
     }
   }
 
   async function runPreview() {
     if (!folder) return;
     setLoading("preview");
-    const ops = await api.preview(folder, 1000);
+    const ops = await api.preview(folder, 1000, destination, action);
     setPreview(ops);
     setLoading("idle");
   }
@@ -350,18 +375,22 @@ export default function RuleBuilder({ onClose }: Props) {
 
             {!form.actions.delete && (
               <>
-                <label className="block text-sm mt-2">Move to folder</label>
-                <input
-                  className="w-full border rounded-lg p-2"
-                  value={form.actions.move_to || ""}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      actions: { ...form.actions, move_to: e.target.value },
-                    })
-                  }
-                  placeholder="C:\Users\ValidFlow\Documents"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    title="destination"
+                    type="text"
+                    placeholder="Destination folder"
+                    value={destination}
+                    readOnly
+                    className="flex-1 px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                  />
+                  <button
+                    onClick={pickDestination}
+                    className="px-3 py-2 rounded-lg bg-gray-100 flex items-center gap-2 hover:bg-gray-200 transition"
+                  >
+                    <Folder size={16} /> Browse
+                  </button>
+                </div>
                 <label className="block text-sm mt-2">Rename template</label>
                 <input
                   className="w-full border rounded-lg p-2"
@@ -458,26 +487,73 @@ export default function RuleBuilder({ onClose }: Props) {
           {/* Preview and Apply */}
           <div className="lg:col-span-1 border rounded-xl p-4">
             <h3 className="font-semibold mb-2">Dry-Run Preview</h3>
-            <div className="flex gap-2">
-              <button
-                onClick={pickFolder}
-                className="px-3 py-2 rounded-lg bg-gray-100 flex items-center gap-2"
-              >
-                <FolderSearch size={16} />{" "}
-                {folder ? "Change Folder" : "Pick Folder"}
-              </button>
-              <button
-                onClick={runPreview}
-                disabled={!folder || loading === "preview"}
-                className="px-3 py-2 rounded-lg bg-yellow-200 font-semibold flex items-center gap-2 disabled:opacity-50"
-              >
-                {loading === "preview" ? (
-                  <Loader2 className="animate-spin" size={16} />
-                ) : (
-                  <PlayCircle size={16} />
-                )}{" "}
-                Preview
-              </button>
+            <div className="flex gap-4 justify-evenly flex-wrap items-center">
+              <div className="flex gap-2">
+                <button
+                  onClick={pickFolder}
+                  className="px-3 py-2 rounded-lg bg-gray-100 flex items-center gap-2 hover:bg-gray-200 transition"
+                >
+                  <FolderSearch size={16} />
+                  {folder ? "Change Source Folder" : "Pick Source Folder"}
+                </button>
+                <span className="text-sm text-gray-500 truncate max-w-[200px]">
+                  {folder || "No folder selected"}
+                </span>
+              </div>
+
+              {/* Destination Folder Selection */}
+              <div className="flex items-center gap-2">
+                <input
+                  title="destination"
+                  type="text"
+                  placeholder="Destination folder"
+                  value={destination}
+                  readOnly
+                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                />
+                <button
+                  onClick={pickDryRunDestination}
+                  className="px-3 py-2 rounded-lg bg-gray-100 flex items-center gap-2 hover:bg-gray-200 transition"
+                >
+                  <Folder size={16} /> Browse
+                </button>
+              </div>
+
+              {/* Action Select */}
+              <div className="flex items-center gap-2">
+                <label className="text-gray-600 font-medium">Action:</label>
+                <select
+                  title="action"
+                  value={action}
+                  onChange={(e) =>
+                    setAction(e.target.value as "move" | "delete")
+                  }
+                  className="px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                >
+                  <option value="move">Move</option>
+                  <option value="delete">Delete</option>
+                </select>
+              </div>
+
+              {/* Preview Button */}
+              <div className="flex justify-end">
+                <button
+                  onClick={runPreview}
+                  disabled={
+                    !folder ||
+                    (action === "move" && !destination) ||
+                    loading === "preview"
+                  }
+                  className="px-4 py-2 rounded-lg bg-yellow-400 font-semibold flex items-center gap-2 hover:bg-yellow-500 transition disabled:opacity-50"
+                >
+                  {loading === "preview" ? (
+                    <Loader2 className="animate-spin" size={16} />
+                  ) : (
+                    <PlayCircle size={16} />
+                  )}
+                  Preview
+                </button>
+              </div>
             </div>
 
             <div className="text-xs text-gray-600 mt-2">
@@ -491,7 +567,6 @@ export default function RuleBuilder({ onClose }: Props) {
                     <th className="text-left p-2">Action</th>
                     <th className="text-left p-2">Source</th>
                     <th className="text-left p-2">Destination</th>
-                    <th className="text-left p-2">Rule</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -507,7 +582,6 @@ export default function RuleBuilder({ onClose }: Props) {
                       >
                         {op.dest || ""}
                       </td>
-                      <td className="p-2">{op.reason || ""}</td>
                     </tr>
                   ))}
                   {!preview.length && (
