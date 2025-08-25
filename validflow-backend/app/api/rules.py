@@ -9,6 +9,7 @@ from app.core.db import get_db
 from app.schemas.rule import Operation
 from app.schemas.rule import RuleCreate, RuleUpdate, RuleOut
 from app.crud import rule as crud_rule
+from app.models.error_log import ErrorCategory
 from app.crud.error_log import create_log
 
 router = APIRouter(prefix="/rules", tags=["rules"])
@@ -82,7 +83,7 @@ async def apply(req: ApplyRequest, db: Session = Depends(get_db)) -> Dict[str, s
             create_log(
                 db,
                 error_name="Apply Operation Failed",
-                category="file",
+                category=ErrorCategory.FILE,
                 message=str(e),
                 file_path=op.src,
                 stack_trace=None

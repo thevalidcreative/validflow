@@ -2,6 +2,7 @@ from fastapi import Depends, APIRouter
 from sqlalchemy.orm import Session
 from app.core.db import SessionLocal
 from app.crud.error_log import create_log, get_all_logs
+from app.models.error_log import ErrorCategory
 
 router = APIRouter(prefix="/error-logs", tags=["error_logs"])
 
@@ -22,7 +23,7 @@ def logs(db: Session = Depends(get_db)):
 @router.post("/")
 def add_log(
     error_name: str,
-    category: str = "other",
+    category: ErrorCategory = ErrorCategory.OTHER,
     message: str | None = None,
     file_path: str | None = None,
     line_number: int | None = None,
