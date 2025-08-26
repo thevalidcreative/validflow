@@ -8,10 +8,10 @@ ValidFlow isn't just another file sorter; it's a smart assistant designed to kee
 
 - **Automatic File Categorization**: Intelligently classifies files (images, videos, documents, music, archives, installers, and others) based on MIME types and file extensions.
 - **Real-time Folder Monitoring**: Continuously watches your designated download directory (default: `~/Downloads`) for newly created files using `watchdog`.
-- **Smart File Movement**: Automatically moves categorized files to a structured destination directory (default: `~/Documents/ValidFlow/{Category}`). Files are only moved if a duplicate doesn't already exist in the target location, preventing unnecessary overwrites.
+- **Smart File Movement**: Automatically moves files based on your custom rules.
 - **Cross-Platform Desktop Application**: Built with Tauri, providing a native, lightweight, and performant desktop experience on Windows, macOS, and Linux.
 - **Backend API**: A FastAPI backend serves application status and historical file movement logs, paving the way for rich UI features.
-- **Internal File Logging**: Maintains a local SQLite database (`file_logs.db`) to record all categorized file movements, including file name, category, and timestamp.
+- **Internal File Logging**: Maintains a local SQLite database (`validflow.db`) to record all categorized file movements, including file name, category, and timestamp.
 
 ## 🛠️ Technologies Used
 
