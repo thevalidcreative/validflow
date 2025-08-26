@@ -55,6 +55,10 @@ const apiClient = axios.create({
 });
 
 export const api = {
+  async status() {
+    const { data } = await apiClient.get("/status");
+    return data;
+  },
   async listRules(): Promise<Rule[]> {
     const { data } = await apiClient.get<Rule[]>("/rules");
     return data;

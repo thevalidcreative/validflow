@@ -14,19 +14,60 @@ import {
   HelpCircle,
   Zap,
 } from "lucide-react";
-import { startBackend, stopBackend, backendProcess } from "../backend";
+import { startBackend, stopBackend } from "../backend";
 import RuleBuilder from "../components/RuleBuilder";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ErrorLogs from "@/components/ErrorLogs";
+import { api } from "@/lib/api";
 
 const LandingPage = () => {
+  const [backendStarted, setBackendStarted] = useState(false);
+  const [buttonClicked, setButtonClicked] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+
+    const checkStatus = async () => {
+      try {
+        const response = await api.status();
+        if (response?.status === "success") {
+          setBackendStarted(true);
+        } else {
+          setBackendStarted(false);
+        }
+      } catch (error) {
+        console.log(error)
+        setBackendStarted(false);
+      }
+    };
+
+    // initial check
+    checkStatus();
+
+    // repeat every 5 seconds
+    interval = setInterval(checkStatus, 5000);
+
+    return () => clearInterval(interval);
+  }, [buttonClicked]);
+
   const startBackendAsync = async () => {
-    if (backendProcess) {
-      await stopBackend();
-    } else {
-      await startBackend();
+    setUpdatingStatus(true);
+    setButtonClicked(!buttonClicked);
+    try {
+      if (backendStarted) {
+        await stopBackend();
+        setBackendStarted(false);
+      } else {
+        await startBackend();
+        setBackendStarted(true);
+      }
+    } catch (error) {
+      console.error("Backend toggle failed:", error);
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -54,13 +95,21 @@ const LandingPage = () => {
           <button
             type="button"
             onClick={startBackendAsync}
+            disabled={updatingStatus}
             className={`relative px-6 py-3 font-bold rounded-xl text-white shadow-[8px_8px_16px_#d6b54c,-8px_-8px_16px_#ffffd4] 
-      bg-gradient-to-r from-yellow-400 via-yellow-300 to-yellow-500
-      transform transition-all duration-300 
-      hover:scale-105 hover:shadow-[4px_4px_8px_#d6b54c,-4px_-4px_8px_#ffffd4] 
-      active:translate-y-1 active:shadow-[2px_2px_4px_#d6b54c,-2px_-2px_4px_#ffffd4]`}
+            bg-gradient-to-r from-yellow-400 via-yellow-300 to-yellow-500
+            transform transition-all duration-300 
+            hover:scale-105 hover:shadow-[4px_4px_8px_#d6b54c,-4px_-4px_8px_#ffffd4] 
+            active:translate-y-1 active:shadow-[2px_2px_4px_#d6b54c,-2px_-2px_4px_#ffffd4]
+            ${updatingStatus ? "opacity-70 cursor-not-allowed" : ""}`}
           >
-            {backendProcess ? "Stop ValidFlow" : "Launch ValidFlow"}
+            {updatingStatus
+              ? backendStarted
+                ? "Stopping..."
+                : "Launching..."
+              : backendStarted
+              ? "Stop ValidFlow"
+              : "Launch ValidFlow"}
           </button>
 
           <button
@@ -89,7 +138,7 @@ const LandingPage = () => {
         </div>
 
         <div className="mt-6 text-green-600 font-semibold text-sm">
-          {backendProcess &&
+          {backendStarted &&
             "✅ ValidFlow is now working silently in the background."}
         </div>
       </section>

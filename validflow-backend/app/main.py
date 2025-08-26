@@ -45,3 +45,9 @@ app.include_router(api_rules)
 async def global_exception_handler(request: Request, exc: Exception):
     logging.exception("Unhandled error: %s", exc)
     return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
+
+# Health check /status route
+@app.get("/status")
+async def status():
+    return {"status": "success"}
