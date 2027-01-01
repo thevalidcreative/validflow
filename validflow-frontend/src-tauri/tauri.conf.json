@@ -8,7 +8,7 @@
     "frontendDist": "../dist"
   },
   "productName": "ValidFlow",
-  "version": "1.5.6",
+  "version": "2.0.0",
   "app": {
     "windows": [
       {
@@ -35,8 +35,14 @@
     "active": true,
     "category": "Utility",
     "shortDescription": "Sorts your files by rules you can preview and undo",
-    "icon": ["icons/validflow.icns", "icons/validflow.ico", "icons/validflow.png"],
-    "externalBin": ["bin/start"],
+    "icon": [
+      "icons/validflow.icns",
+      "icons/validflow.ico",
+      "icons/validflow.png"
+    ],
+    "externalBin": [
+      "bin/start"
+    ],
     "macOS": {
       "minimumSystemVersion": "10.13"
     }

@@ -4,8 +4,6 @@ ValidFlow sorts your files by rules you can preview and undo. It watches folders
 
 ![The overview: recently sorted files, each with an undo button, beside suggested rules](docs/screenshots/overview.png)
 
-> **Version note:** this page describes the code in this repository. The installers on the [Releases](https://github.com/thevalidcreative/validflow/releases) page are still v1.5.6, which has none of the safety features below. Until a new release is out, [build it yourself](#build-it-yourself).
-
 ## What it does
 
 - **Rules with and/or conditions.** Match on name, file type, kind, size, age, text inside the file, folder, or the website it was downloaded from. Group conditions to mix "all" and "any".
@@ -55,7 +53,7 @@ Data is kept in `Documents/ValidFlow`.
 
 ## Install
 
-Download the installer for your system from [Releases](https://github.com/thevalidcreative/validflow/releases). See the version note above.
+Download the installer for your system from [Releases](https://github.com/thevalidcreative/validflow/releases).
 
 - **Windows:** if SmartScreen appears, choose **More info**, then **Run anyway**.
 - **macOS:** open the app once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. macOS also asks before ValidFlow can read folders such as Downloads.

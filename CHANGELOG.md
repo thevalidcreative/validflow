@@ -1,6 +1,40 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [2.0.0](https://github.com/thevalidcreative/validflow/compare/v1.5.6...v2.0.0) (2027-01-01)
+
+Rebuilt around one promise: preview what happens to your files, and undo it afterwards.
+
+### Upgrading from v1
+
+* Your rules, watched folder and error history carry over. The old database is backed up first.
+* "Delete" rules now put files in a bin you can undo from, instead of erasing them.
+* If the app says an older ValidFlow is still running, restart your computer.
+* The app isn't code-signed, so Windows and macOS warn you the first time. The README says what to do.
+* So far the desktop window has only been tried by hand on Linux, and the tray menu and notifications haven't been tried by hand at all. Please report anything odd.
+
+### Security
+
+* Websites could use v1's local API to delete files. Only the app itself can use it now, so please update.
+
+### Features
+
+* Activity history, with undo for one file or a whole batch
+* Live preview of what a rule matches, why, and where files would go
+* Several watched folders, and organising files that are already there
+* Conditions with and/or groups, including text inside files
+* Steps in order: move, copy, rename, zip, bin or leave alone
+* Duplicate finder, and clean-up for large and old files
+* Ready-made and suggested rules, with import and export
+* Tray, pause, quiet hours, start at login and notifications
+* New interface with light and dark themes and keyboard shortcuts
+
+### Bug Fixes
+
+* Fresh installs no longer crash at the first start
+* Browser downloads are sorted once they finish
+* Files are never overwritten, even if the same name appears mid-move
 
 ### [1.5.6](https://github.com/thevalidcode/validflow/compare/v1.5.5...v1.5.6) (2025-08-26)
 
