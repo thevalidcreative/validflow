@@ -40,7 +40,7 @@ Screenshots show the real app with sample files.
 
 - It can't read scanned pages or photos. "Contents" works on text, PDF and Office files that hold real text.
 - "Downloaded from" only works when the browser saves the address with the file.
-- Undo stops if the file has changed since, or is no longer where ValidFlow put it. It tells you instead of guessing.
+- Undo can't find a file you have since moved or renamed yourself. It tells you instead of guessing. Undoing a copy or zip that you edited keeps your edited version.
 - The app isn't code-signed, so Windows and macOS warn you the first time. It doesn't update itself.
 - Some Linux desktops, such as plain GNOME, don't show tray icons. Open ValidFlow again to bring the window back.
 
