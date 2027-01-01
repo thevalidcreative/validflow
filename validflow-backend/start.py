@@ -72,6 +72,7 @@ def listen() -> socket.socket:
         if requested:
             raise
         sock.bind(("127.0.0.1", 0))
+    sock.listen(128)  # so nothing is refused between printing the port and serving it
     return sock
 
 
