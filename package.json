@@ -1,16 +1,17 @@
 {
   "name": "validflow",
   "version": "1.5.6",
-  "description": "ValidFlow is a desktop software that automatically helps it's user to arrange their'files, folders and documents.",
-  "main": "index.js",
+  "description": "Sorts your files by rules you can preview and undo.",
   "scripts": {
-    "test": "echo \"No tests defined. Please add test scripts.\" && exit 1",
-    "release": "standard-version --skip.commit --skip.tag && node update-tauri-version.js && node -e \"const v=require('./package.json').version; require('child_process').execSync(`git add package.json CHANGELOG.md validflow-frontend/src-tauri/Cargo.toml validflow-frontend/src-tauri/tauri.conf.json && git commit -m \\\"chore(release): bump version to ${v}\\\" && git tag -a v${v} -m \\\"Release v${v}\\\" && git push --follow-tags`, {stdio:'inherit'})\"",
-    "dev:frontend:tauri": "cd validflow-frontend && npm run tauri dev",
-    "dev:frontend": "cd validflow-frontend && npm run dev",
-    "dev:backend": "cd validflow-backend && uvicorn app.main:app --reload",
-    "dev:tauri": "concurrently -n FRONTEND,BACKEND -c green,blue \"npm run dev:frontend tauri\" \"npm run dev:backend\"",
-    "dev": "concurrently -n FRONTEND,BACKEND -c green,blue \"npm run dev:frontend\" \"npm run dev:backend\""
+    "setup": "npm ci --prefix validflow-frontend && cd validflow-backend && uv sync",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "cd validflow-backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest",
+    "test:frontend": "cd validflow-frontend && npm run lint && npm run typecheck && npm test",
+    "test:e2e": "cd validflow-frontend && npm run e2e",
+    "build:engine": "cd validflow-backend && uv run python build-backend.py",
+    "dev": "npm run build:engine && cd validflow-frontend && npm run tauri dev",
+    "build": "npm run build:engine && cd validflow-frontend && npm run tauri build",
+    "release": "commit-and-tag-version --skip.commit --skip.tag && node update-tauri-version.js && node -e \"const v=require('./package.json').version; require('child_process').execSync(`git add package.json CHANGELOG.md validflow-frontend/src-tauri/Cargo.toml validflow-frontend/src-tauri/Cargo.lock validflow-frontend/src-tauri/tauri.conf.json && git commit -m \\\"chore(release): bump version to ${v}\\\" && git tag -a v${v} -m \\\"Release v${v}\\\" && git push --follow-tags`, {stdio:'inherit'})\""
   },
   "keywords": [
     "auto-arrange",
@@ -23,7 +24,6 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "concurrently": "^9.2.0",
-    "standard-version": "^9.5.0"
+    "commit-and-tag-version": "^13.6.3"
   }
 }

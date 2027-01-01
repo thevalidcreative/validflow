@@ -1,7 +1,9 @@
 {
+  "$schema": "https://schema.tauri.app/config/2",
   "identifier": "com.validdeck.validflow",
   "build": {
     "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist"
   },
@@ -11,41 +13,32 @@
     "windows": [
       {
         "title": "ValidFlow",
-        "width": 800,
-        "height": 600,
-        "resizable": true,
-        "fullscreen": false
+        "width": 1160,
+        "height": 780,
+        "minWidth": 780,
+        "minHeight": 560,
+        "visible": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost http://127.0.0.1:*",
+        "img-src": "'self' data:",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self'",
+        "object-src": "'none'"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "icon": [
-      "icons/validflow.icns",
-      "icons/validflow.ico",
-      "icons/validflow.png"
-    ],
-    "resources": [],
-    "externalBin": [
-      "bin/start"
-    ],
+    "category": "Utility",
+    "shortDescription": "Sorts your files by rules you can preview and undo",
+    "icon": ["icons/validflow.icns", "icons/validflow.ico", "icons/validflow.png"],
+    "externalBin": ["bin/start"],
     "macOS": {
-      "entitlements": null,
-      "exceptionDomain": "",
-      "frameworks": [],
-      "minimumSystemVersion": "10.13",
-      "signingIdentity": null
-    },
-    "windows": {
-      "certificateThumbprint": null,
-      "digestAlgorithm": "sha256",
-      "timestampUrl": ""
+      "minimumSystemVersion": "10.13"
     }
-  },
-  "plugins": {
-    "shell": {}
   }
 }

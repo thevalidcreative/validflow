@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>ValidFlow sorts new files in this folder using your rules.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>ValidFlow keeps its history here and can move files here when a rule says so.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>ValidFlow can sort files here when you add this folder.</string>
+</dict>
+</plist>

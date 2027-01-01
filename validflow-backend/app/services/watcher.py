@@ -1,281 +1,301 @@
+"""Notice new files, wait until they are complete, then hand them to the organiser.
+
+File events only add paths to a queue. One worker thread does everything else, so a slow
+download never holds up the files behind it.
+"""
+
+import logging
 import os
-import shutil
-import re
+import threading
 import time
-from datetime import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from datetime import time as clock
 from pathlib import Path
-from typing import Any, Dict, Optional, List
+from typing import Any
+
+from sqlalchemy import select
+from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
-from watchdog.events import FileSystemEventHandler, FileSystemEvent
+from watchdog.observers.polling import PollingObserver
 
 from app.core.db import SessionLocal
-from app.models.rule import Rule
-from app.core.config import settings
-from app.crud.error_log import create_log
-from app.models.error_log import ErrorCategory
+from app.engine.fileops import Signature, signature
+from app.models import WatchedFolder
+from app.services import organiser, scope, store
+
+log = logging.getLogger(__name__)
+
+TICK_S = 0.25
+EMPTY_FILE_WAIT_S = 30  # an empty file is usually a download that hasn't started
+LOCKED_GIVE_UP_S = 600
+FOLDER_CHECK_S = 5
+HOUSEKEEPING_S = 3600
 
 
-STABILIZE_ATTEMPTS = 8          # total ~4s with 0.5s sleep
-STABILIZE_SLEEP_S = 0.5
-READ_TEXT_MAX_BYTES = 1_000_000  # 1 MB cap when scanning for contains_text
-DELETE_RETRY = 5
-DELETE_RETRY_SLEEP_S = 0.4
+@dataclass
+class Waiting:
+    sig: Signature | None
+    steady_since: float
+    first_seen: float
 
 
-class FileHandler(FileSystemEventHandler):
-    def __init__(self, watch_dir: str):
-        self.watch_dir = watch_dir
+def in_quiet_hours(now: clock, start: str, end: str) -> bool:
+    a, b = clock.fromisoformat(start), clock.fromisoformat(end)
+    return a <= now < b if a <= b else now >= a or now < b
 
-    # Wait until file size stops changing; returns False if it disappears
-    def _wait_for_stable(self, path: str) -> bool:
-        last_size = -1
-        for _ in range(STABILIZE_ATTEMPTS):
-            if not os.path.exists(path):
-                return False
+
+class _Handler(FileSystemEventHandler):
+    def __init__(self, enqueue: Callable[[str], None]) -> None:
+        self._enqueue = enqueue
+
+    def on_any_event(self, event: FileSystemEvent) -> None:
+        if event.is_directory or event.event_type not in ("created", "modified", "moved", "closed"):
+            return
+        # A finished download usually shows up as a rename, so use the new name.
+        path = event.dest_path if event.event_type == "moved" else event.src_path
+        if path:
+            self._enqueue(os.fsdecode(path))
+
+
+class Watcher:
+    def __init__(self) -> None:
+        self._queue: dict[str, Waiting] = {}
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._observers: dict[int, tuple[tuple[str, bool], Any]] = {}
+        self._folders: list[WatchedFolder] = []
+        self._problems: dict[int, str] = {}
+        self._last_sweep: dict[int, float] = {}
+        self._refresh = threading.Event()
+        self._prefs = store.get_preferences()
+
+    # --- lifecycle
+
+    def start(self) -> None:
+        organiser.recover()
+        self._sync_folders()
+        for path in store.get_setting("held_files", []):
+            self.enqueue(path)
+        store.set_setting("held_files", [])
+        self._thread = threading.Thread(target=self._run, name="watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=10)
+        for _, observer in self._observers.values():
+            observer.stop()
+        # Files that arrived while paused are picked up again next time.
+        with self._lock:
+            store.set_setting("held_files", list(self._queue))
+
+    def reload(self) -> None:
+        """Call after folders or preferences change."""
+        self._refresh.set()
+
+    # --- state
+
+    def paused(self) -> dict[str, Any] | None:
+        value: dict[str, Any] | None = store.get_setting("paused")
+        if not value:
+            return None
+        until = value.get("until")
+        if until and datetime.fromisoformat(until) <= datetime.now(UTC):
+            store.set_setting("paused", None)
+            return None
+        return value
+
+    def pause(self, minutes: int | None) -> None:
+        until = datetime.now(UTC) + timedelta(minutes=minutes) if minutes else None
+        store.set_setting("paused", {"until": until.isoformat() if until else None})
+
+    def resume(self) -> None:
+        store.set_setting("paused", None)
+
+    def quiet(self) -> bool:
+        q = self._prefs.quiet_hours
+        return q.enabled and in_quiet_hours(datetime.now().time(), q.start, q.end)
+
+    def state(self) -> dict[str, Any]:
+        with self._lock:
+            waiting = list(self._queue)
+        put_back = organiser.set_aside(waiting[:200])
+        waiting = [p for p in waiting if p not in put_back]
+        return {
+            "paused": self.paused(),
+            "quiet": self.quiet(),
+            "waiting": [Path(p).name for p in waiting[:20]],
+            "waiting_count": len(waiting),
+            "folder_problems": {str(k): v for k, v in self._problems.items()},
+        }
+
+    # --- queue
+
+    def _folder_for(self, path: Path) -> WatchedFolder | None:
+        """The most specific watched folder that covers this file."""
+        covering = [
+            f
+            for f in self._folders
+            if f.enabled and scope.allowed_in(_expand(f.path), f.recursive, path)
+        ]
+        return max(covering, key=lambda f: len(f.path), default=None)
+
+    def enqueue(self, raw: str) -> None:
+        path = Path(raw)
+        if scope.is_unfinished(path) or scope.is_ignored_file(path) or not self._folder_for(path):
+            return
+        now = time.monotonic()
+        with self._lock:
+            self._queue.setdefault(raw, Waiting(None, now, now))
+
+    def _run(self) -> None:
+        next_folders = next_housekeeping = 0.0
+        while not self._stop.wait(TICK_S):
             try:
-                size = os.path.getsize(path)
-            except OSError:
-                time.sleep(STABILIZE_SLEEP_S)
-                continue
-            if size == last_size and size > 0:
+                now = time.monotonic()
+                if self._refresh.is_set() or now >= next_folders:
+                    self._refresh.clear()
+                    self._prefs = store.get_preferences()
+                    self._sync_folders()
+                    next_folders = now + FOLDER_CHECK_S
+                if now >= next_housekeeping:
+                    if self._prefs.bin_days:
+                        organiser.empty_bin(self._prefs.bin_days)
+                    next_housekeeping = now + HOUSEKEEPING_S
+                if self.paused() or self.quiet():
+                    continue
+                self._sweep_due(now)
+                self._work(now)
+            except Exception as e:
+                log.exception("The watcher hit an error")
+                store.record_error("Watcher error", store.explain(e))
+                self._stop.wait(2)
+
+    def _ready(self, raw: str, item: Waiting, now: float) -> bool | None:
+        """True when complete, None when it should be forgotten."""
+        path = Path(raw)
+        if scope.is_unfinished(path):
+            item.steady_since = now
+            return False
+        try:
+            sig = signature(path)
+        except OSError:
+            return None
+        if sig != item.sig:
+            item.sig, item.steady_since = sig, now
+            return False
+        steady = now - item.steady_since
+        if steady < (self._prefs.settle_seconds if sig.size else EMPTY_FILE_WAIT_S):
+            return False
+        try:
+            with open(path, "rb"):
                 return True
-            last_size = size
-            time.sleep(STABILIZE_SLEEP_S)
-        return os.path.exists(path)
+        except OSError as e:  # still open in another program, on Windows
+            if now - item.first_seen > LOCKED_GIVE_UP_S:
+                store.record_error("File is in use", store.explain(e), raw)
+                return None
+            return False
 
-    def on_created(self, event: FileSystemEvent):
-        if event.is_directory:
-            return
-        file_path = str(event.src_path)
-        try:
-            # Stabilize the file before touching it
-            if not self._wait_for_stable(file_path):
+    def _work(self, now: float) -> None:
+        with self._lock:
+            items = list(self._queue.items())
+        batch = organiser.new_id()
+        for raw, item in items:
+            if self._stop.is_set():
                 return
-            self.apply_rules(file_path)
-        except Exception as e:
-            self.log_error(
-                error_name="WatcherError",
-                message=str(e),
-                file_path=file_path,
-                stack_trace="",
-            )
+            ready = self._ready(raw, item, now)
+            if ready is False:
+                continue
+            with self._lock:
+                self._queue.pop(raw, None)
+            if ready:
+                self._process(Path(raw), "watch", batch)
 
-    def apply_rules(self, file_path: str):
-        file_name = os.path.basename(file_path)
-
+    def _process(self, path: Path, trigger: str, batch: str) -> None:
+        folder = self._folder_for(path)
+        if not folder:
+            return
         try:
-            file_size_kb = os.path.getsize(file_path) / 1024
+            with organiser.disk_lock:
+                organiser.execute(organiser.plan_file(path, folder.id), trigger, batch)
         except FileNotFoundError:
-            return
-        except OSError as e:
-            self.log_error(
-                error_name="StatError",
-                message=str(e),
-                file_path=file_path,
-                stack_trace="",
-            )
-            return
+            pass
+        except Exception as e:
+            log.exception("Could not process %s", path)
+            store.record_error("Could not process a file", store.explain(e), str(path))
 
+    def _sweep_due(self, now: float) -> None:
+        for folder in self._folders:
+            if not folder.enabled or not folder.sweep_minutes or folder.id in self._problems:
+                continue
+            last = self._last_sweep.get(folder.id)
+            if last is not None and now - last < folder.sweep_minutes * 60:
+                continue
+            self._last_sweep[folder.id] = now
+            for path in scope.walk(_expand(folder.path), folder.recursive):
+                self.enqueue(str(path))
+
+    # --- folders
+
+    def _sync_folders(self) -> None:
         with SessionLocal() as db:
-            rules: list[Rule] = (
-                db.query(Rule)
-                .filter(Rule.enabled.is_(True))
-                .order_by(Rule.priority)
-                .all()
-            )
+            folders = list(db.scalars(select(WatchedFolder).order_by(WatchedFolder.id)))
+        self._folders = folders
+        problems: dict[int, str] = {}
+        wanted: dict[int, tuple[str, bool]] = {}
+        for folder in folders:
+            path = _expand(folder.path)
+            if not folder.enabled:
+                continue
+            if not path.is_dir():
+                problems[folder.id] = "This folder can't be found right now"
+                continue
+            wanted[folder.id] = (str(path), folder.recursive)
 
-            for rule in rules:
-                # Defensive defaults and type checks
-                conditions: Dict[str, Any] = rule.conditions or {}
-                actions: Dict[str, Any] = rule.actions or {}
-
-                try:
-                    # Extensions (case-insensitive, no dot)
-                    ext = Path(file_name).suffix.lower().lstrip(".")
-                    exts: List[str] = conditions.get("extensions", [])
-                    if not self.check_extension(ext, exts):
-                        continue
-
-                    # Name regex (compile safely)
-                    name_regex = conditions.get("name_regex")
-                    if name_regex:
-                        try:
-                            pattern = re.compile(str(name_regex))
-                        except re.error as rex:
-                            # Invalid pattern; log and skip this rule
-                            self.log_error(
-                                error_name="InvalidRegex",
-                                message=f"{rex} for pattern {name_regex}",
-                                file_path=file_path,
-                                stack_trace="",
-                            )
-                            continue
-                        if not pattern.search(file_name):
-                            continue
-
-                    # Contains text (read capped amount, tolerant to binary)
-                    contains_text: Optional[str] = conditions.get(
-                        "contains_text")
-                    if contains_text:
-                        try:
-                            with open(file_path, "rb") as f:
-                                chunk = f.read(READ_TEXT_MAX_BYTES)
-                            try:
-                                text = chunk.decode("utf-8", errors="ignore")
-                            except Exception:
-                                text = ""
-                            if contains_text not in text:
-                                continue
-                        except Exception:
-                            # If unreadable, skip rule rather than crash
-                            continue
-
-                    # Source path contains
-                    source_contains = conditions.get("source_contains")
-                    if source_contains and str(source_contains) not in file_path:
-                        continue
-
-                    # Size constraints (None-aware)
-                    min_size = conditions.get("size_min_kb")
-                    max_size = conditions.get("size_max_kb")
-                    if min_size is not None and file_size_kb < float(min_size):
-                        continue
-                    if max_size is not None and file_size_kb > float(max_size):
-                        continue
-
-                    # Perform actions
-                    if actions.get("delete"):
-                        self._safe_delete(file_path)
-                        print(f"🗑 Deleted {file_path}")
-                    else:
-                        dest_dir = str(actions.get("move_to")
-                                       or self.watch_dir)
-                        rename_template = str(actions.get(
-                            "rename_template") or "{name}{ext}")
-                        new_name = (
-                            rename_template
-                            .replace("{name}", Path(file_name).stem)
-                            .replace("{ext}", Path(file_name).suffix)
-                            .replace("{date}", datetime.now().strftime("%Y%m%d"))
-                        )
-                        dest_path = os.path.join(dest_dir, new_name)
-                        self.move_file(file_path, dest_path)
-
-                    if getattr(rule, "stop_on_match", False):
-                        break
-
-                except Exception as e:
-                    self.log_error(
-                        error_name="RuleProcessingError",
-                        message=str(e),
-                        file_path=file_path,
-                        stack_trace="",
-                    )
-
-    def _safe_delete(self, path: str) -> None:
-        for attempt in range(DELETE_RETRY):
+        # Start the new watch before ending the old one. Stopping can take a second, and a
+        # file that arrives in between would never be noticed.
+        outdated = {
+            folder_id: observer
+            for folder_id, (key, observer) in self._observers.items()
+            if wanted.get(folder_id) != key or not observer.is_alive()
+        }
+        for folder_id, key in wanted.items():
+            if folder_id in self._observers and folder_id not in outdated:
+                continue
+            self._observers.pop(folder_id, None)
             try:
-                if os.path.exists(path):
-                    os.remove(path)
-                return
-            except (PermissionError, OSError) as e:
-                if attempt == DELETE_RETRY - 1:
-                    self.log_error(
-                        error_name="DeleteFailed",
-                        message=str(e),
-                        file_path=path,
-                        stack_trace="",
-                    )
-                    return
-                time.sleep(DELETE_RETRY_SLEEP_S)
+                self._observers[folder_id] = (key, self._observe(*key))
+            except OSError as e:
+                problems[folder_id] = f"Can't watch this folder: {store.explain(e)}"
+        for folder_id, observer in outdated.items():
+            if folder_id not in wanted:
+                del self._observers[folder_id]
+            observer.stop()
+        self._problems = problems
 
-    def check_extension(self, ext: str, exts: List[str]) -> bool:
-        if exts:
-            norm_exts = [e.lower().lstrip(".") for e in exts]
-            return ext.lower().lstrip(".") in norm_exts
-        return True
-
-    def move_file(self, src: str, dest: str):
-        dest_path = Path(dest)
+    def _observe(self, path: str, recursive: bool) -> Any:
+        handler = _Handler(self.enqueue)
+        observer: Any = Observer()
         try:
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-
-            counter = 1
-            final_dest = dest_path
-            while final_dest.exists():
-                final_dest = dest_path.parent / \
-                    f"{dest_path.stem}({counter}){dest_path.suffix}"
-                counter += 1
-
-            for attempt in range(5):
-                try:
-                    shutil.move(src, final_dest)
-                    print(f"✅ Moved {src} → {final_dest}")
-                    break
-                except (PermissionError, OSError) as e:
-                    if attempt == 4:
-                        self.log_error(
-                            error_name="MoveFailed",
-                            message=f"{e}",
-                            file_path=src,
-                            stack_trace="",
-                        )
-                        return
-                    time.sleep(0.5)
-        except Exception as e:
-            self.log_error(
-                error_name="MoveError",
-                message=str(e),
-                file_path=src,
-                stack_trace="",
-            )
-
-    def log_error(
-        self,
-        error_name: str,
-        category: ErrorCategory = ErrorCategory.SYSTEM,
-        message: Optional[str] = None,
-        file_path: Optional[str] = None,
-        line_number: Optional[int] = None,
-        stack_trace: Optional[str] = None,
-    ):
-        try:
-            with SessionLocal() as db:
-                create_log(
-                    db=db,
-                    error_name=error_name,
-                    category=category,
-                    message=message,
-                    file_path=file_path,
-                    line_number=line_number,
-                    stack_trace=stack_trace,
-                )
-        except Exception as e:
-            print(f"❌ Failed to log error: {e}")
+            observer.schedule(handler, path, recursive=recursive)
+            observer.start()
+        except OSError as e:
+            # Network drives and system watch limits: fall back to checking regularly.
+            log.warning("Live watching failed for %s (%s); polling instead", path, e)
+            observer = PollingObserver(timeout=10)
+            observer.schedule(handler, path, recursive=recursive)
+            observer.start()
+        observer.name = f"observer-{Path(path).name}"
+        return observer
 
 
-def start_watcher():
-    watch_dir = str(settings.watch_dir)
-    os.makedirs(watch_dir, exist_ok=True)
+def _expand(path: str) -> Path:
+    return Path(os.path.expanduser(path))
 
-    event_handler = FileHandler(watch_dir)
-    observer = Observer()
-    observer.schedule(event_handler, watch_dir, recursive=True)
-    observer.start()
-    print(f"👀 Watching directory: {watch_dir}")
 
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        observer.stop()
-    except Exception as e:
-        # Catch-all to avoid silent crash of the main loop
-        event_handler.log_error(
-            error_name="WatcherLoopError",
-            message=str(e),
-            file_path=None,
-            stack_trace="",
-        )
-        observer.stop()
-    observer.join()
+def folder_path(folder: WatchedFolder) -> Path:
+    return _expand(folder.path)

@@ -1,29 +1,29 @@
-import PyInstaller.__main__
+"""Bundle the engine into the single file that Tauri ships beside the app."""
+
 import platform
+import sys
+from pathlib import Path
 
-# Detect platform target triple
+import PyInstaller.__main__
 
-
-def get_target_triple():
-    system = platform.system().lower()
-    arch = platform.machine().lower()
-
-    if system == "windows":
-        return "x86_64-pc-windows-msvc"
-    elif system == "darwin":
-        return "aarch64-apple-darwin" if arch == "arm64" else "x86_64-apple-darwin"
-    elif system == "linux":
-        return "x86_64-unknown-linux-gnu"
-    else:
-        raise RuntimeError(f"Unsupported platform: {system}")
+ROOT = Path(__file__).parent
 
 
-target_triple = get_target_triple()
-binary_name = f"start-{target_triple}"
+def target_triple() -> str:
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    arch = "aarch64" if arm else "x86_64"
+    suffix = {"win32": "pc-windows-msvc", "darwin": "apple-darwin", "linux": "unknown-linux-gnu"}
+    return f"{arch}-{suffix[sys.platform]}"
 
-PyInstaller.__main__.run([
-    "--onefile",
-    "--distpath", "../validflow-frontend/src-tauri/bin",
-    "--name", binary_name,
-    "start.py"
-])
+
+PyInstaller.__main__.run(
+    [
+        "--onefile",
+        "--noconfirm",
+        "--distpath", str(ROOT / "../validflow-frontend/src-tauri/bin"),
+        "--workpath", str(ROOT / "build"),
+        "--specpath", str(ROOT / "build"),
+        "--name", f"start-{target_triple()}",
+        str(ROOT / "start.py"),
+    ]
+)  # fmt: skip

@@ -1,0 +1,47 @@
+[project]
+name = "validflow-backend"
+version = "0"
+description = "Local engine for the ValidFlow file organiser"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "watchdog>=6.0",
+    "sqlalchemy>=2.0",
+    "pypdf>=5.0",
+    "regex>=2024.11.6",
+    "send2trash>=1.8.3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2",
+    "mypy>=1.14",
+    "pyinstaller>=6.11",
+    "pytest>=8.3",
+    "ruff>=0.9",
+    "types-regex",
+    "types-send2trash",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S110"]
+ignore = ["B008", "SIM105"]
+
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+python_version = "3.12"
+check_untyped_defs = true
+warn_unused_ignores = false
+files = ["app", "start.py"]

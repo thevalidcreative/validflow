@@ -16,11 +16,19 @@ cargoToml = cargoToml.replace(
 );
 fs.writeFileSync(cargoPath, cargoToml);
 
+// === Update Cargo.lock ===
+const lockPath = path.join(frontendDir, "src-tauri", "Cargo.lock");
+const lock = fs.readFileSync(lockPath, "utf-8");
+fs.writeFileSync(
+  lockPath,
+  lock.replace(/(name = "validflow"\r?\nversion = ")[^"]+/, `$1${newVersion}`)
+);
+
 // === Update tauri.conf.json ===
 const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, "utf-8"));
 tauriConf.version = newVersion;
 fs.writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2));
 
 console.log(
-  `✅ Synced version to Cargo.toml and tauri.conf.json: ${newVersion}`
+  `✅ Synced version to Cargo.toml, Cargo.lock and tauri.conf.json: ${newVersion}`
 );
