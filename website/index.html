@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValidFlow: sort your files with rules you can undo</title>
+<meta name="description" content="A free desktop app that sorts Downloads and other folders by rules you can preview and undo. It works offline on Windows, macOS and Linux.">
+<link rel="canonical" href="https://validflow.thevalidcreative.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://validflow.thevalidcreative.com/">
+<meta property="og:title" content="ValidFlow: sort your files with rules you can undo">
+<meta property="og:description" content="A free desktop app that sorts Downloads and other folders by rules you can preview and undo. It works offline on Windows, macOS and Linux.">
+<meta property="og:image" content="https://validflow.thevalidcreative.com/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5c91a">
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+<script type="module" src="/site.js"></script>
+<script type="module" src="/demo.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="top">
+<header class="wrap bar">
+<a class="name" href="/"><img src="/icon.svg" alt="" width="32" height="32">ValidFlow</a>
+<nav aria-label="Main"><a class="opt" href="#get">Get ValidFlow</a><a class="opt" href="https://www.thevalidcreative.com/projects/validflow">Case study</a><a href="https://github.com/thevalidcreative/validflow">GitHub</a><button type="button" data-theme-button hidden aria-label="Use dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z"/></svg></button></nav>
+</header>
+<div class="wrap hero">
+<div><h1>Your Downloads folder can sort itself.</h1><p class="lead">Write a rule once and ValidFlow files everything that matches it. You see what will move before it moves, and you can undo any of it.</p><p class="acts"><a class="btn" href="#get">Get ValidFlow</a><a class="btn line" href="https://github.com/thevalidcreative/validflow">Source code</a></p></div>
+<section class="demo" aria-label="Try it">
+<form class="rule" id="rule">
+  <div><label for="word">When the name contains</label><input id="word" value="invoice" autocomplete="off" spellcheck="false"></div>
+  <div><label for="kind">and the file is</label><select id="kind"><option value="">any kind</option><option value="document">a document</option><option value="image">an image</option><option value="installer">an installer</option></select></div>
+  <div class="wide"><label for="dest">move it to</label><select id="dest"><option value="Documents/Invoices/{year}">Documents / Invoices / {year}</option><option value="Pictures/Screenshots">Pictures / Screenshots</option><option value="Documents/Travel">Documents / Travel</option><option value="bin">the bin, where you can undo it</option></select></div>
+</form>
+<p class="count" id="count" role="status"></p>
+<ul class="files" id="files"></ul>
+<div class="run"><button class="main" type="button" id="go">Run this rule</button><button type="button" id="undo" disabled>Undo</button></div>
+<p class="note">A demo in your browser with made-up files. The app shows the same preview for your real ones.</p>
+</section>
+</div>
+</div>
+<main id="main">
+<section><div class="wrap show side"><div><h2>Every move is on the record</h2><p>The activity list names the file, where it went and the rule that sent it. Undo one file or a whole batch. Nothing is deleted for good: binned files wait in ValidFlow’s own bin for 30 days first.</p></div><figure class="shot"><img class="on-light" src="/img/overview.webp" width="1800" height="1210" alt="ValidFlow’s overview: recent moves with an Undo button beside each, suggested rules and watched folders." loading="lazy" decoding="async"><img class="on-dark" src="/img/overview-dark.webp" width="1800" height="1210" alt="ValidFlow’s overview: recent moves with an Undo button beside each, suggested rules and watched folders." loading="lazy" decoding="async"><figcaption>The real app, with sample files.</figcaption></figure></div></section><section class="sunk"><div class="wrap"><div class="groups"><section class="group"><h2>Writing rules</h2><dl><div><dt>Mix “all” and “any”</dt><dd>Match on name, type, size, age, folder, the text inside a file, or the website it came from.</dd></div><div><dt>Several steps</dt><dd>Rename, then move, then zip. Folder paths can include the date, such as Invoices/2027.</dd></div><div><dt>A head start</dt><dd>Use a ready-made rule, or one suggested from the names of files you already have.</dd></div></dl></section><section class="group"><h2>Keeping files safe</h2><dl><div><dt>Never overwrites</dt><dd>If the name is taken, the new file becomes report (1).pdf.</dd></div><div><dt>Waits for downloads</dt><dd>A file is left alone until it has finished arriving.</dd></div><div><dt>Checks before it lets go</dt><dd>Moves between drives are copied and compared before the original goes.</dd></div></dl></section><section class="group"><h2>Day to day</h2><dl><div><dt>Tidy what’s already there</dt><dd>See the plan for a full folder, untick what you’d rather keep, then run it.</dd></div><div><dt>Find the clutter</dt><dd>List exact duplicates and large or old files. One copy always stays.</dd></div><div><dt>Out of the way</dt><dd>It sits in the tray, starts with your computer, and pauses during quiet hours.</dd></div></dl></section></div></div></section><section><div class="wrap show side flip"><div><h2>See why a file matched</h2><p>As you build a rule, the preview lists the files it would touch, the reason each one matched, and its new name and folder. You save only when it looks right.</p></div><figure class="shot"><img src="/img/rule-builder.webp" width="1800" height="1210" alt="The rule builder with nested conditions on the left and a live preview of one matching invoice on the right." loading="lazy" decoding="async"></figure></div></section>
+<section id="get"><div class="wrap get"><div><h2>Get ValidFlow</h2><ol><li><h3>Install Node.js 22, uv and Rust</h3><p>You also need <a href="https://tauri.app/start/prerequisites/">Tauri’s system libraries</a>.</p></li><li><h3>Get the code and build the app</h3><div class="code"><pre class="term"><code>git clone https://github.com/thevalidcreative/validflow.git
+cd validflow
+npm run setup
+npm run build</code></pre><button type="button" data-copy hidden>Copy</button></div></li><li><h3>Open the installer it makes</h3><p>It’s in <code>validflow-frontend/src-tauri/target/release/bundle</code>.</p></li></ol></div><div><h2>Before you start</h2><div class="status small"><p><strong>Ready-made installers for version 2 aren’t out yet.</strong> The <a href="https://github.com/thevalidcreative/validflow/releases">releases page</a> still has version 1, which lacks undo and most of what you see here.</p><p>ValidFlow is free and open source under the ISC licence.</p></div><h3 class="lh">What it doesn’t do</h3><ul class="limits small"><li>It can’t read scanned pages or photos, only files that hold real text.</li><li>It isn’t code-signed, so Windows and macOS warn you the first time you open it.</li><li>It doesn’t update itself.</li><li>Some Linux desktops don’t show its tray icon.</li></ul></div></div></section>
+</main>
+<footer><div class="wrap"><div><p><strong>ValidFlow</strong> is made by <a href="https://www.thevalidcreative.com">The Valid Creative</a>.</p></div><nav aria-label="More projects"><ul><li><a href="https://www.thevalidcreative.com/projects/validstart">ValidStart</a></li><li><a href="https://www.thevalidcreative.com/projects/validcheck">ValidCheck</a></li><li><a href="https://www.thevalidcreative.com/projects/validtrend">ValidTrend</a></li><li><a href="https://www.thevalidcreative.com/projects/validchat">ValidChat</a></li><li><a href="https://www.thevalidcreative.com/projects/validprompt">ValidPrompt</a></li><li><a href="https://www.thevalidcreative.com/projects/valid-social">Valid Social</a></li></ul></nav></div></footer>
+</body>
+</html>
