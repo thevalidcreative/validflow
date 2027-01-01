@@ -87,7 +87,8 @@ def problem_with(folder: Path) -> str | None:
     resolved = folder.resolve()
     if resolved == Path(resolved.anchor):
         return "That is the whole disk. Choose a folder inside it"
-    if resolved == settings.data_dir or settings.data_dir in resolved.parents:
+    data_dir = settings.data_dir.resolve()
+    if resolved == data_dir or data_dir in resolved.parents:
         return "ValidFlow keeps its own data there"
     if sys.platform == "win32":
         system = [os.environ.get("SYSTEMROOT"), os.environ.get("PROGRAMFILES"),
@@ -97,6 +98,8 @@ def problem_with(folder: Path) -> str | None:
         names = ["bin", "boot", "dev", "etc", "lib", "lib64", "proc", "run", "sbin", "sys", "usr",
                  "System", "Library", "Applications"]  # fmt: skip
         roots = [Path("/") / n for n in names]
+    # On a Mac, /etc is a link to /private/etc.
+    roots += [r.resolve() for r in roots]
     if any(resolved == r or r in resolved.parents for r in roots):
         return "That is a system folder, and moving files there could break your computer"
     return None

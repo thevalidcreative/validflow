@@ -256,16 +256,25 @@ class Watcher:
                 continue
             wanted[folder.id] = (str(path), folder.recursive)
 
-        for folder_id, (key, observer) in list(self._observers.items()):
-            if wanted.get(folder_id) != key or not observer.is_alive():
-                observer.stop()
-                del self._observers[folder_id]
+        # Start the new watch before ending the old one. Stopping can take a second, and a
+        # file that arrives in between would never be noticed.
+        outdated = {
+            folder_id: observer
+            for folder_id, (key, observer) in self._observers.items()
+            if wanted.get(folder_id) != key or not observer.is_alive()
+        }
         for folder_id, key in wanted.items():
-            if folder_id not in self._observers:
-                try:
-                    self._observers[folder_id] = (key, self._observe(*key))
-                except OSError as e:
-                    problems[folder_id] = f"Can't watch this folder: {store.explain(e)}"
+            if folder_id in self._observers and folder_id not in outdated:
+                continue
+            self._observers.pop(folder_id, None)
+            try:
+                self._observers[folder_id] = (key, self._observe(*key))
+            except OSError as e:
+                problems[folder_id] = f"Can't watch this folder: {store.explain(e)}"
+        for folder_id, observer in outdated.items():
+            if folder_id not in wanted:
+                del self._observers[folder_id]
+            observer.stop()
         self._problems = problems
 
     def _observe(self, path: str, recursive: bool) -> Any:

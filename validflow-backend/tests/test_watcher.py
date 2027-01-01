@@ -175,6 +175,25 @@ def test_projects_and_hidden_files_are_left_alone(watched, watcher, add_rule, in
     assert names(out) == ["ok.txt"]
 
 
+def test_changing_a_folder_leaves_no_gap(watched, watcher, add_rule, inbox, tmp_path, monkeypatch):
+    """Stopping an observer is slow on Windows. Files that arrive meanwhile still count."""
+    out = tmp_path / "out"
+    add_rule([], moves(out))
+    _, old = watcher._observers[watched]
+    stop = old.stop
+
+    def slow_stop():
+        stop()
+        (inbox / "during.txt").write_text("x")
+        time.sleep(0.5)
+
+    monkeypatch.setattr(old, "stop", slow_stop)
+    with SessionLocal.begin() as db:
+        db.get(WatchedFolder, watched).recursive = True
+    watcher.reload()
+    until(lambda: names(out) == ["during.txt"])
+
+
 def test_quiet_hours():
     assert in_quiet_hours(clock(23), "22:00", "07:00")
     assert in_quiet_hours(clock(3), "22:00", "07:00")
