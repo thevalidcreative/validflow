@@ -1,17 +1,25 @@
-# Frontend files and directories
-validflow-frontend/node_modules
-validflow-frontend/package-lock.json
-validflow-frontend/dist
-validflow-frontend/src-tauri/validflow.log
+# Frontend
+node_modules/
+validflow-frontend/dist/
+validflow-frontend/coverage/
+*.tsbuildinfo
 
-# Backend files and directories
+# Backend
 __pycache__/
-validflow-backend/build
-validflow-backend/start-x86_64-pc-windows-msvc.spec
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+validflow-backend/build/
 
-# Editor directories and files
+# Runtime data
+*.log
+*.db
+
+# Editors, systems and secrets
 .vscode/*
 !.vscode/extensions.json
-node_modules
-package-lock.json
+.DS_Store
 .env
+.env.*
+!.env.example
