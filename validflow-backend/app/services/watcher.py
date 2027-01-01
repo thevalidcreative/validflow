@@ -123,6 +123,8 @@ class Watcher:
     def state(self) -> dict[str, Any]:
         with self._lock:
             waiting = list(self._queue)
+        put_back = organiser.set_aside(waiting[:200])
+        waiting = [p for p in waiting if p not in put_back]
         return {
             "paused": self.paused(),
             "quiet": self.quiet(),

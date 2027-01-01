@@ -80,7 +80,12 @@ def test_undo_is_not_reversed_by_the_watcher(watched, watcher, add_rule, inbox, 
         with SessionLocal() as db:
             return db.scalar(select(Activity.run_id).where(Activity.status == "done"))
 
-    organiser.undo(run_id=until(finished))
+    run_id = until(finished)
+    watcher.pause(None)
+    organiser.undo(run_id=run_id)
+    time.sleep(1)
+    assert watcher.state()["waiting_count"] == 0  # a file put back isn't a new one
+    watcher.resume()
     time.sleep(2.5)
     assert names(inbox) == ["a.pdf"]
 

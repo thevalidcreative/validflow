@@ -20,7 +20,6 @@ PyInstaller.__main__.run(
     [
         "--onefile",
         "--noconfirm",
-        "--noconsole",
         "--distpath", str(ROOT / "../validflow-frontend/src-tauri/bin"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),

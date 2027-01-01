@@ -48,6 +48,21 @@ def marks_for(db: Session, path: Path, sig: Signature) -> set[str]:
     return set()
 
 
+def set_aside(paths: list[str]) -> set[str]:
+    """The files among these that someone put back, which the watcher leaves alone."""
+    if not paths:
+        return set()
+    with SessionLocal() as db:
+        found = set()
+        for raw in paths:
+            try:
+                if ALL_RULES in marks_for(db, Path(raw), signature(Path(raw))):
+                    found.add(raw)
+            except OSError:
+                continue
+        return found
+
+
 def _set_mark(path: Path, rules: set[str], old: Path | None = None) -> None:
     try:
         sig = signature(path)

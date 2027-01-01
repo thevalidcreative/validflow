@@ -60,10 +60,17 @@ def old_engine_running() -> bool:
 
 
 def listen() -> socket.socket:
+    """Use the requested port exactly, or the usual one if it is free, or any other."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":
+        # A quick restart must not count the last run's closing connections as "in use".
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    requested = os.environ.get("VALIDFLOW_PORT")
     try:
-        sock.bind(("127.0.0.1", int(os.environ.get("VALIDFLOW_PORT", DEFAULT_PORT))))
+        sock.bind(("127.0.0.1", int(requested or DEFAULT_PORT)))
     except OSError:
+        if requested:
+            raise
         sock.bind(("127.0.0.1", 0))
     return sock
 
