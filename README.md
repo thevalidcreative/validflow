@@ -93,7 +93,7 @@ What was planned, what was left out and why is in the [roadmap](docs/ROADMAP.md)
 
 ## Contributing
 
-Create a branch, use [Conventional Commits](https://www.conventionalcommits.org), and open a pull request. Pushing a `v*.*.*` tag builds and publishes a release, so only maintainers should do that.
+Create a branch, use [Conventional Commits](https://www.conventionalcommits.org), and open a pull request. Maintainers publish a release from **Actions → Build and Release ValidFlow → Run workflow**, with the publish box ticked, or by pushing a `v*.*.*` tag.
 
 ## Licence
 

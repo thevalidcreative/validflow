@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v*.*.*"
+  # The "Run workflow" button on GitHub. Without the tick it is a rehearsal.
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (leave unticked to only test the build)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -111,10 +118,28 @@ jobs:
           done
           awk '/^##+ \[/ { n++ } n == 1' CHANGELOG.md > notes.md
 
+      - name: Work out the version, and refuse to replace a published one
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "The tag is $GITHUB_REF_NAME but package.json says $tag"; exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already published"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Ready: $tag" >> "$GITHUB_STEP_SUMMARY"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
       - uses: softprops/action-gh-release@v3
+        if: github.ref_type == 'tag' || (inputs.publish && github.ref == 'refs/heads/main')
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Release ${{ steps.version.outputs.tag }}
           body_path: notes.md
           fail_on_unmatched_files: true
           files: installers/**/*.*
