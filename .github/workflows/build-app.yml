@@ -16,31 +16,21 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
-      - name: Setup Python
-        uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
 
-      - name: Install Pipenv & Dependencies
+      - name: Build and check the engine
         working-directory: validflow-backend
         run: |
-          pip install pipenv
-          pipenv install --deploy --ignore-pipfile
-
-      - name: Install missing macOS dependencies
-        if: runner.os == 'macOS'
-        working-directory: validflow-backend
-        run: pipenv install macholib
-
-      - name: Build Backend Binary
-        working-directory: validflow-backend
-        run: |
-          pipenv run python build-backend.py
+          uv sync --locked
+          uv run python build-backend.py
+          uv run python check_bundle.py
 
       - name: Upload Backend Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-${{ matrix.os }}
           path: validflow-frontend/src-tauri/bin/start-*
@@ -53,46 +43,16 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Cache Node Modules
-        uses: actions/cache@v3
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
-
-      - name: Cache Rust
-        uses: actions/cache@v3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
-      - name: Install required dependencies on Windows
-        if: runner.os == 'Windows'
-        run: |
-          choco install visualstudio2022buildtools visualstudio2022-workload-vctools -y
-          rustup target add x86_64-pc-windows-msvc
-
-      - name: Install required dependencies on macOS
-        if: runner.os == 'macOS'
-        run: |
-          rustup target add aarch64-apple-darwin
-          rustup target add x86_64-apple-darwin
+      - uses: actions/checkout@v7
 
       - name: Install required dependencies on Ubuntu
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Download Backend Binary
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: backend-${{ matrix.os }}
           path: validflow-frontend/src-tauri/bin
@@ -103,27 +63,23 @@ jobs:
           chmod +x validflow-frontend/src-tauri/bin/start-*
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Install Frontend Dependencies
         working-directory: validflow-frontend
-        run: npm install
+        run: npm ci
 
-      - name: Build Frontend
-        working-directory: validflow-frontend
-        run: npm run build
-
-      - name: Build Tauri App
+      - name: Build Tauri App (builds the interface too)
         working-directory: validflow-frontend
         run: npm run tauri build
 
       - name: Upload Release Artifacts
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
