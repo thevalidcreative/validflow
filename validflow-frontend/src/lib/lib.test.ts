@@ -40,7 +40,7 @@ describe("rules in words", () => {
   });
   it("describes patterns", () => {
     expect(describeAction({ type: "move", to: "~/Documents/Bills/{modified:%Y}" })).toBe("… / Bills / (date)");
-    expect(describeAction({ type: "rename", template: "{modified:%Y-%m-%d} {name}{ext}" })).toBe("Rename: (date) (name)");
+    expect(describeAction({ type: "rename", template: "{modified:%Y-%m-%d} {name}{ext}" })).toBe("Rename");
   });
   it("starts every kind of condition with an allowed comparison", () => {
     for (const field of Object.keys(FIELDS) as Field[]) {

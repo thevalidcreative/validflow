@@ -101,7 +101,7 @@ export function describeAction(a: Action): string {
     case "copy":
       return `Copy to ${shortFolder(spoken(a.to))}`;
     case "rename":
-      return `Rename: ${spoken(a.template)}`;
+      return "Rename";
     case "zip":
       return a.to ? `Zip into ${shortFolder(spoken(a.to))}` : "Zip in place";
     case "bin":
