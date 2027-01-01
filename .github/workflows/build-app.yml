@@ -91,11 +91,11 @@ jobs:
           name: installers-${{ matrix.os }}
           if-no-files-found: error
           path: |
-            validflow-frontend/src-tauri/target/release/bundle/**/*.msi
-            validflow-frontend/src-tauri/target/release/bundle/**/*.dmg
-            validflow-frontend/src-tauri/target/release/bundle/**/*.AppImage
-            validflow-frontend/src-tauri/target/release/bundle/**/*.deb
-            validflow-frontend/src-tauri/target/release/bundle/**/*.rpm
+            validflow-frontend/src-tauri/target/release/bundle/**/ValidFlow*.msi
+            validflow-frontend/src-tauri/target/release/bundle/**/ValidFlow*.dmg
+            validflow-frontend/src-tauri/target/release/bundle/**/ValidFlow*.AppImage
+            validflow-frontend/src-tauri/target/release/bundle/**/ValidFlow*.deb
+            validflow-frontend/src-tauri/target/release/bundle/**/ValidFlow*.rpm
 
   # Runs only when every system has built, so a release is never half finished.
   publish:
@@ -114,7 +114,7 @@ jobs:
       - name: Check every installer is here and take the notes from the changelog
         run: |
           for type in msi dmg AppImage deb rpm; do
-            find installers -type f -name "*.$type" | grep . || { echo "No .$type"; exit 1; }
+            find installers -type f -name "ValidFlow*.$type" | grep . || { echo "No .$type"; exit 1; }
           done
           awk '/^##+ \[/ { n++ } n == 1' CHANGELOG.md > notes.md
 
@@ -142,4 +142,4 @@ jobs:
           name: Release ${{ steps.version.outputs.tag }}
           body_path: notes.md
           fail_on_unmatched_files: true
-          files: installers/**/*.*
+          files: installers/**/ValidFlow*.*
