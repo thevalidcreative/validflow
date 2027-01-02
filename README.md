@@ -97,4 +97,14 @@ Create a branch, use [Conventional Commits](https://www.conventionalcommits.org)
 
 ## Licence
 
-[ISC](LICENSE). Made by Ibe Precious: [GitHub](https://github.com/thevalidcode), [LinkedIn](https://www.linkedin.com/thevalidcode), [Twitter](https://twitter.com/thevalidcode).
+[ISC](LICENSE)
+
+## Author
+
+Made by Ibe Precious (The Valid Creative).
+
+- This project: [validflow.thevalidcreative.com](https://validflow.thevalidcreative.com)
+- Portfolio: [thevalidcreative.com](https://www.thevalidcreative.com)
+- GitHub: [thevalidcreative](https://github.com/thevalidcreative)
+- LinkedIn: [thevalidcreative](https://www.linkedin.com/in/thevalidcreative)
+- X: [yovalidcreative](https://x.com/yovalidcreative)
